@@ -179,7 +179,6 @@ router.post("/supabase/products/:productName/ai-insights", async (req, res): Pro
 
     const response = await openai.chat.completions.create({
       model: "gpt-5-mini",
-      max_completion_tokens: 1024,
       messages: [
         {
           role: "system",
@@ -197,8 +196,22 @@ Respond ONLY with valid JSON. No markdown, no explanation.`,
       response_format: { type: "json_object" },
     });
 
-    const raw = response.choices[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(raw);
+    const finishReason = response.choices[0]?.finish_reason;
+    const raw = response.choices[0]?.message?.content;
+
+    req.log.info({ finishReason, rawLength: raw?.length }, "AI insights raw response");
+
+    if (!raw || !raw.trim()) {
+      throw new Error(`OpenAI returned empty content (finish_reason: ${finishReason})`);
+    }
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      req.log.error({ raw }, "Failed to parse OpenAI JSON response");
+      throw new Error(`OpenAI response was not valid JSON (finish_reason: ${finishReason})`);
+    }
 
     res.json({
       executiveSummary: parsed.executiveSummary ?? "",
