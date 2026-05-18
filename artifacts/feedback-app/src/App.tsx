@@ -8,6 +8,7 @@ import NewProductPage from "@/pages/products/new";
 import DashboardPage from "@/pages/products/dashboard";
 import UploadPage from "@/pages/products/upload";
 import FeedbackPage from "@/pages/products/feedback";
+import ProcessingPage from "@/pages/products/processing";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +32,7 @@ function Router() {
       </Route>
       <Route path="/products/:id/dashboard" component={DashboardPage} />
       <Route path="/products/:id/upload" component={UploadPage} />
+      <Route path="/products/:id/processing" component={ProcessingPage} />
       <Route path="/products/:id/feedback" component={FeedbackPage} />
       <Route component={NotFound} />
     </Switch>
