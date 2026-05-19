@@ -9,6 +9,7 @@ import DashboardPage from "@/pages/products/dashboard";
 import UploadPage from "@/pages/products/upload";
 import FeedbackPage from "@/pages/products/feedback";
 import ProcessingPage from "@/pages/products/processing";
+import EditProductPage from "@/pages/products/edit";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +28,7 @@ function Router() {
       </Route>
       <Route path="/products" component={ProductsPage} />
       <Route path="/products/new" component={NewProductPage} />
+      <Route path="/products/:id/edit" component={EditProductPage} />
       <Route path="/products/:id">
         {(params) => <Redirect to={`/products/${params.id}/dashboard`} />}
       </Route>

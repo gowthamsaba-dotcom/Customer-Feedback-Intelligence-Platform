@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useParams, Link } from "wouter";
+import { useState, useRef } from "react";
+import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useGetProduct, getGetProductQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/Layout";
@@ -13,7 +13,7 @@ import {
 import {
   MessageSquare, UploadCloud, TrendingUp, TrendingDown, Sparkles,
   Lightbulb, AlertTriangle, Search, ChevronDown, X, RefreshCw,
-  Zap, BarChart3, ThumbsUp, ThumbsDown,
+  Zap, BarChart3, ThumbsUp, ThumbsDown, Pencil, MousePointerClick,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -140,11 +140,14 @@ function PriorityBadge({ value }: { value: string | null }) {
 export default function DashboardPage() {
   const { id } = useParams<{ id: string }>();
   const productId = parseInt(id, 10);
+  const [, navigate] = useLocation();
 
   const [search, setSearch] = useState("");
   const [sentimentFilter, setSentimentFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchInput, setSearchInput] = useState("");
+
+  const explorerRef = useRef<HTMLDivElement>(null);
 
   const { data: product } = useGetProduct(productId, {
     query: { enabled: !!productId, queryKey: getGetProductQueryKey(productId) },
@@ -193,6 +196,22 @@ export default function DashboardPage() {
     setCategoryFilter("");
   }
 
+  function scrollToExplorer() {
+    setTimeout(() => explorerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  }
+
+  function handleSentimentClick(data: any) {
+    const val = data?.name?.toLowerCase() ?? "";
+    setSentimentFilter((prev) => (prev === val ? "" : val));
+    scrollToExplorer();
+  }
+
+  function handleCategoryClick(data: any) {
+    const val = data?.activePayload?.[0]?.payload?.category ?? data?.category ?? "";
+    setCategoryFilter((prev) => (prev === val ? "" : val));
+    scrollToExplorer();
+  }
+
   const activeFilters = [sentimentFilter, categoryFilter, search].filter(Boolean).length;
 
   return (
@@ -212,11 +231,16 @@ export default function DashboardPage() {
               <Badge variant="secondary" className="mt-2 text-xs">{product.industry}</Badge>
             )}
           </div>
-          <Link href={`/products/${productId}/upload`}>
-            <Button variant="outline" size="sm" className="gap-2">
-              <UploadCloud className="w-4 h-4" /> Upload CSV
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" className="gap-2" onClick={() => navigate(`/products/${productId}/edit`)}>
+              <Pencil className="w-4 h-4" /> Edit
             </Button>
-          </Link>
+            <Link href={`/products/${productId}/upload`}>
+              <Button variant="outline" size="sm" className="gap-2">
+                <UploadCloud className="w-4 h-4" /> Upload CSV
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {/* ── Empty state ── */}
@@ -275,8 +299,18 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Sentiment Donut */}
               <Card className="p-5">
-                <h3 className="text-sm font-semibold text-foreground mb-1">Sentiment Distribution</h3>
-                <p className="text-xs text-muted-foreground mb-4">Overall sentiment breakdown</p>
+                <div className="flex items-start justify-between mb-1">
+                  <h3 className="text-sm font-semibold text-foreground">Sentiment Distribution</h3>
+                  {sentimentFilter && (
+                    <button onClick={() => setSentimentFilter("")} className="flex items-center gap-1 text-xs text-primary hover:underline">
+                      <X className="w-3 h-3" /> Clear
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mb-1">Overall sentiment breakdown</p>
+                <p className="text-xs text-muted-foreground/60 mb-3 flex items-center gap-1">
+                  <MousePointerClick className="w-3 h-3" /> Click a segment to filter
+                </p>
                 {statsLoading ? (
                   <Skeleton className="h-52" />
                 ) : sentimentPieData.length === 0 ? (
@@ -285,10 +319,26 @@ export default function DashboardPage() {
                   <div className="h-52">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={sentimentPieData} cx="50%" cy="50%" innerRadius={58} outerRadius={82} paddingAngle={3} dataKey="value">
-                          {sentimentPieData.map((entry, i) => (
-                            <Cell key={i} fill={entry.color} strokeWidth={0} />
-                          ))}
+                        <Pie
+                          data={sentimentPieData}
+                          cx="50%" cy="50%"
+                          innerRadius={58} outerRadius={82}
+                          paddingAngle={3} dataKey="value"
+                          onClick={handleSentimentClick}
+                          style={{ cursor: "pointer" }}
+                        >
+                          {sentimentPieData.map((entry, i) => {
+                            const isActive = !sentimentFilter || sentimentFilter === entry.name.toLowerCase();
+                            return (
+                              <Cell
+                                key={i}
+                                fill={entry.color}
+                                strokeWidth={sentimentFilter === entry.name.toLowerCase() ? 3 : 0}
+                                stroke={sentimentFilter === entry.name.toLowerCase() ? entry.color : undefined}
+                                opacity={isActive ? 1 : 0.3}
+                              />
+                            );
+                          })}
                         </Pie>
                         <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(220 15% 88%)", fontSize: 12 }} />
                         <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
@@ -300,8 +350,18 @@ export default function DashboardPage() {
 
               {/* Category Bar */}
               <Card className="p-5 lg:col-span-2">
-                <h3 className="text-sm font-semibold text-foreground mb-1">Top Categories</h3>
-                <p className="text-xs text-muted-foreground mb-4">Feedback volume by AI-classified category</p>
+                <div className="flex items-start justify-between mb-1">
+                  <h3 className="text-sm font-semibold text-foreground">Top Categories</h3>
+                  {categoryFilter && (
+                    <button onClick={() => setCategoryFilter("")} className="flex items-center gap-1 text-xs text-primary hover:underline">
+                      <X className="w-3 h-3" /> Clear
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mb-1">Feedback volume by AI-classified category</p>
+                <p className="text-xs text-muted-foreground/60 mb-3 flex items-center gap-1">
+                  <MousePointerClick className="w-3 h-3" /> Click a bar to filter
+                </p>
                 {statsLoading ? (
                   <Skeleton className="h-52" />
                 ) : !stats?.categories.length ? (
@@ -309,15 +369,27 @@ export default function DashboardPage() {
                 ) : (
                   <div className="h-52">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={stats.categories} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                      <BarChart
+                        data={stats.categories}
+                        margin={{ top: 0, right: 0, left: -20, bottom: 0 }}
+                        onClick={handleCategoryClick}
+                        style={{ cursor: "pointer" }}
+                      >
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(220 15% 92%)" vertical={false} />
                         <XAxis dataKey="category" tick={{ fontSize: 10, fill: "hsl(220 15% 50%)" }} />
                         <YAxis tick={{ fontSize: 11, fill: "hsl(220 15% 50%)" }} />
                         <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(220 15% 88%)", fontSize: 12 }} />
                         <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                          {stats.categories.map((_, i) => (
-                            <Cell key={i} fill={CAT_COLORS[i % CAT_COLORS.length]} />
-                          ))}
+                          {stats.categories.map((cat, i) => {
+                            const isActive = !categoryFilter || categoryFilter === cat.category;
+                            return (
+                              <Cell
+                                key={i}
+                                fill={CAT_COLORS[i % CAT_COLORS.length]}
+                                opacity={isActive ? 1 : 0.3}
+                              />
+                            );
+                          })}
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
@@ -462,7 +534,7 @@ export default function DashboardPage() {
             </Card>
 
             {/* ── Feedback Explorer ── */}
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden" ref={explorerRef}>
               <div className="p-5 border-b border-border">
                 <div className="flex items-center justify-between mb-4">
                   <div>
