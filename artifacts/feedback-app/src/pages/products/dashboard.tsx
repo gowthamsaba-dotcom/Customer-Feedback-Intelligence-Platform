@@ -14,6 +14,7 @@ import {
   MessageSquare, UploadCloud, TrendingUp, TrendingDown, Sparkles,
   Lightbulb, AlertTriangle, Search, ChevronDown, X, RefreshCw,
   Zap, BarChart3, ThumbsUp, ThumbsDown, Pencil, MousePointerClick,
+  CheckCircle2, ShieldAlert, Star, ArrowRight, Clock, Flame,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -133,6 +134,42 @@ function PriorityBadge({ value }: { value: string | null }) {
     <span className={cn("inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full border capitalize", cfg.cls)}>
       {cfg.label}
     </span>
+  );
+}
+
+function InsightSection({
+  icon, title, empty, emptyText, children,
+}: {
+  icon: React.ReactNode; title: string; empty: boolean; emptyText: string; children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center gap-1.5 mb-3">
+        {icon}
+        <p className="text-xs font-semibold text-foreground uppercase tracking-wider">{title}</p>
+      </div>
+      {empty ? (
+        <p className="text-xs text-muted-foreground italic">{emptyText}</p>
+      ) : (
+        <div className="space-y-2">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function InsightItem({
+  title, description, right,
+}: {
+  title: string; description: string; right?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2 py-2 border-t border-border/60 first:border-t-0 first:pt-0">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-foreground leading-snug">{title}</p>
+        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{description}</p>
+      </div>
+      {right && <div className="mt-0.5">{right}</div>}
+    </div>
   );
 }
 
@@ -448,89 +485,167 @@ export default function DashboardPage() {
               </div>
 
               {!insightsMutation.data && !insightsMutation.isPending && (
-                <div className="rounded-xl border-2 border-dashed border-border p-8 text-center">
-                  <Sparkles className="w-8 h-8 text-muted-foreground/40 mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">Click "Generate Insights" to get an AI-powered executive summary, top issues, and feature requests.</p>
+                <div className="rounded-xl border-2 border-dashed border-border p-10 text-center">
+                  <Sparkles className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
+                  <p className="text-sm font-medium text-foreground mb-1">No summary generated yet</p>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">Click "Generate Insights" to get a structured AI executive summary across 5 sections plus immediate action items.</p>
                 </div>
               )}
 
               {insightsMutation.isPending && (
-                <div className="space-y-3">
+                <div className="space-y-3 animate-pulse">
                   <Skeleton className="h-20" />
                   <div className="grid grid-cols-2 gap-3">
-                    <Skeleton className="h-32" />
-                    <Skeleton className="h-32" />
+                    {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-36" />)}
                   </div>
+                  <Skeleton className="h-32" />
                 </div>
               )}
 
               {insightsMutation.isError && (
-                <div className="flex items-center gap-2 text-sm text-destructive">
-                  <AlertTriangle className="w-4 h-4" />
+                <div className="flex items-center gap-2 p-4 rounded-lg bg-destructive/5 border border-destructive/20 text-sm text-destructive">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                   Failed to generate insights. Please try again.
                 </div>
               )}
 
-              {insightsMutation.data && (
-                <div className="space-y-5">
-                  {/* Executive Summary */}
-                  <div className="rounded-xl bg-violet-50/60 border border-violet-100 p-4">
-                    <p className="text-xs font-semibold text-violet-700 uppercase tracking-wider mb-2">Executive Summary</p>
-                    <p className="text-sm text-foreground leading-relaxed">{insightsMutation.data.executiveSummary}</p>
-                  </div>
+              {insightsMutation.data && (() => {
+                const d = insightsMutation.data as any;
+                const RATING_CFG: Record<string, { bg: string; text: string; border: string; dot: string }> = {
+                  "Very Positive": { bg: "bg-emerald-50", text: "text-emerald-800", border: "border-emerald-200", dot: "bg-emerald-500" },
+                  "Positive":      { bg: "bg-green-50",   text: "text-green-800",   border: "border-green-200",   dot: "bg-green-500" },
+                  "Mixed":         { bg: "bg-amber-50",   text: "text-amber-800",   border: "border-amber-200",   dot: "bg-amber-500" },
+                  "Negative":      { bg: "bg-rose-50",    text: "text-rose-800",    border: "border-rose-200",    dot: "bg-rose-500" },
+                  "Very Negative": { bg: "bg-red-50",     text: "text-red-800",     border: "border-red-200",     dot: "bg-red-500" },
+                };
+                const URGENCY_CFG: Record<string, { cls: string; label: string; icon: React.ReactNode }> = {
+                  "immediate":    { cls: "text-red-700 bg-red-50 border-red-200",    label: "Immediate",    icon: <Flame className="w-3 h-3" /> },
+                  "this-sprint":  { cls: "text-amber-700 bg-amber-50 border-amber-200", label: "This Sprint", icon: <Clock className="w-3 h-3" /> },
+                  "next-quarter": { cls: "text-blue-700 bg-blue-50 border-blue-200",  label: "Next Quarter", icon: <ArrowRight className="w-3 h-3" /> },
+                };
+                const SEV_CFG: Record<string, { cls: string }> = {
+                  critical: { cls: "text-red-700 bg-red-50 border-red-200" },
+                  high:     { cls: "text-orange-700 bg-orange-50 border-orange-200" },
+                  medium:   { cls: "text-amber-700 bg-amber-50 border-amber-200" },
+                };
+                const rating = d.overallSentiment?.rating ?? "Mixed";
+                const rc = RATING_CFG[rating] ?? RATING_CFG["Mixed"];
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Recurring Issues */}
-                    <div>
-                      <div className="flex items-center gap-1.5 mb-3">
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                        <p className="text-xs font-semibold text-foreground uppercase tracking-wider">Top Recurring Issues</p>
+                return (
+                  <div className="space-y-5">
+
+                    {/* ① Overall Sentiment Banner */}
+                    <div className={cn("rounded-xl border p-4 flex items-start gap-4", rc.bg, rc.border)}>
+                      <div className={cn("w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0", rc.dot)} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className={cn("text-xs font-bold uppercase tracking-wider", rc.text)}>Overall Customer Sentiment</span>
+                          <span className={cn("text-xs font-semibold px-2 py-0.5 rounded-full border", rc.bg, rc.text, rc.border)}>{rating}</span>
+                        </div>
+                        <p className={cn("text-sm font-semibold mb-0.5", rc.text)}>{d.overallSentiment?.headline}</p>
+                        <p className={cn("text-xs leading-relaxed", rc.text, "opacity-80")}>{d.overallSentiment?.description}</p>
                       </div>
-                      {insightsMutation.data.recurringIssues.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No recurring issues detected.</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {insightsMutation.data.recurringIssues.map((issue, i) => (
-                            <div key={i} className="rounded-lg border border-border bg-card p-3">
-                              <div className="flex items-center justify-between gap-2 mb-1">
-                                <p className="text-sm font-medium text-foreground">{issue.title}</p>
-                                <div className="flex items-center gap-1.5 flex-shrink-0">
-                                  <PriorityBadge value={issue.priority} />
-                                  <span className="text-xs text-muted-foreground">×{issue.count}</span>
+                    </div>
+
+                    {/* ②③④⑤ Four section grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                      {/* Top Recurring Complaints */}
+                      <InsightSection
+                        icon={<AlertTriangle className="w-3.5 h-3.5 text-orange-500" />}
+                        title="Top Recurring Complaints"
+                        empty={!d.recurringComplaints?.length}
+                        emptyText="No recurring complaints detected."
+                      >
+                        {d.recurringComplaints?.map((item: any, i: number) => (
+                          <InsightItem key={i} title={item.title} description={item.description} right={
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                              <PriorityBadge value={item.priority} />
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">×{item.count}</span>
+                            </div>
+                          } />
+                        ))}
+                      </InsightSection>
+
+                      {/* Most Requested Features */}
+                      <InsightSection
+                        icon={<Lightbulb className="w-3.5 h-3.5 text-blue-500" />}
+                        title="Most Requested Features"
+                        empty={!d.featureRequests?.length}
+                        emptyText="No feature requests detected."
+                      >
+                        {d.featureRequests?.map((item: any, i: number) => (
+                          <InsightItem key={i} title={item.title} description={item.description} right={
+                            <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">×{item.count}</span>
+                          } />
+                        ))}
+                      </InsightSection>
+
+                      {/* Critical Product Risks */}
+                      <InsightSection
+                        icon={<ShieldAlert className="w-3.5 h-3.5 text-red-500" />}
+                        title="Critical Product Risks"
+                        empty={!d.criticalRisks?.length}
+                        emptyText="No critical risks identified."
+                      >
+                        {d.criticalRisks?.map((item: any, i: number) => (
+                          <InsightItem key={i} title={item.title} description={item.description} right={
+                            <span className={cn("text-xs font-medium px-2 py-0.5 rounded-full border capitalize flex-shrink-0", SEV_CFG[item.severity]?.cls ?? "text-muted-foreground bg-muted border-border")}>
+                              {item.severity}
+                            </span>
+                          } />
+                        ))}
+                      </InsightSection>
+
+                      {/* Positive Customer Highlights */}
+                      <InsightSection
+                        icon={<Star className="w-3.5 h-3.5 text-emerald-500" />}
+                        title="Positive Customer Highlights"
+                        empty={!d.positiveHighlights?.length}
+                        emptyText="No positive highlights detected."
+                      >
+                        {d.positiveHighlights?.map((item: any, i: number) => (
+                          <InsightItem key={i} title={item.title} description={item.description} right={
+                            <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">×{item.count}</span>
+                          } />
+                        ))}
+                      </InsightSection>
+                    </div>
+
+                    {/* ⑥ Action Items — separate card */}
+                    {d.actionItems?.length > 0 && (
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5">
+                        <div className="flex items-center gap-2 mb-4">
+                          <div className="w-7 h-7 rounded-lg bg-indigo-100 flex items-center justify-center">
+                            <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-indigo-900">Recommended Action Items</p>
+                            <p className="text-xs text-indigo-600/70">Prioritized next steps for the product team</p>
+                          </div>
+                        </div>
+                        <div className="space-y-2.5">
+                          {d.actionItems.map((item: any, i: number) => {
+                            const urg = URGENCY_CFG[item.urgency] ?? URGENCY_CFG["next-quarter"];
+                            return (
+                              <div key={i} className="flex items-start gap-3 rounded-lg bg-white/70 border border-indigo-100 p-3">
+                                <span className="text-xs font-bold text-indigo-400 w-5 pt-0.5 flex-shrink-0">{i + 1}.</span>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-medium text-foreground leading-snug">{item.action}</p>
+                                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.rationale}</p>
                                 </div>
+                                <span className={cn("inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border flex-shrink-0 whitespace-nowrap", urg.cls)}>
+                                  {urg.icon}{urg.label}
+                                </span>
                               </div>
-                              <p className="text-xs text-muted-foreground leading-relaxed">{issue.description}</p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
-                      )}
-                    </div>
-
-                    {/* Feature Requests */}
-                    <div>
-                      <div className="flex items-center gap-1.5 mb-3">
-                        <Lightbulb className="w-3.5 h-3.5 text-blue-500" />
-                        <p className="text-xs font-semibold text-foreground uppercase tracking-wider">Top Feature Requests</p>
                       </div>
-                      {insightsMutation.data.topFeatureRequests.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No feature requests detected.</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {insightsMutation.data.topFeatureRequests.map((feat, i) => (
-                            <div key={i} className="rounded-lg border border-border bg-card p-3">
-                              <div className="flex items-center justify-between gap-2 mb-1">
-                                <p className="text-sm font-medium text-foreground">{feat.title}</p>
-                                <span className="text-xs text-muted-foreground flex-shrink-0">×{feat.count}</span>
-                              </div>
-                              <p className="text-xs text-muted-foreground leading-relaxed">{feat.description}</p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </Card>
 
             {/* ── Feedback Explorer ── */}

@@ -165,16 +165,24 @@ router.post("/supabase/products/:productName/ai-insights", async (req, res): Pro
 
     if (rows.length === 0) {
       res.json({
-        executiveSummary: "No analyzed feedback available yet. Upload and analyze feedback to see AI insights.",
-        recurringIssues: [],
-        topFeatureRequests: [],
+        overallSentiment: { rating: "N/A", headline: "No analyzed feedback yet", description: "Upload and analyze feedback to see AI insights." },
+        recurringComplaints: [],
+        featureRequests: [],
+        criticalRisks: [],
+        positiveHighlights: [],
+        actionItems: [],
       });
       return;
     }
 
+    const positive = rows.filter((r) => r.sentiment === "positive").length;
+    const negative = rows.filter((r) => r.sentiment === "negative").length;
+    const neutral = rows.filter((r) => r.sentiment === "neutral").length;
+    const total = rows.length;
+
     const feedbackDigest = rows
-      .slice(0, 40)
-      .map((r, i) => `[${i + 1}] Sentiment: ${r.sentiment} | Category: ${r.category} | Priority: ${r.priority} | Feature request: ${r.feature_request}\nSummary: ${r.summary ?? r.text?.slice(0, 120)}`)
+      .slice(0, 50)
+      .map((r, i) => `[${i + 1}] Sentiment: ${r.sentiment} | Category: ${r.category}${r.subcategory ? "/" + r.subcategory : ""} | Priority: ${r.priority} | Feature request: ${r.feature_request}\nSummary: ${r.summary ?? r.text?.slice(0, 150)}`)
       .join("\n\n");
 
     const response = await openai.chat.completions.create({
@@ -182,15 +190,47 @@ router.post("/supabase/products/:productName/ai-insights", async (req, res): Pro
       messages: [
         {
           role: "system",
-          content: `You are a product intelligence analyst. Given a digest of customer feedback for the product "${productName}", return a JSON object with exactly three fields:
-- executiveSummary: a 2-3 sentence executive summary of the overall feedback landscape, key sentiment patterns, and most critical themes
-- recurringIssues: an array of up to 5 objects {title: string, description: string, count: number (estimated occurrences), priority: "low"|"medium"|"high"|"critical"}
-- topFeatureRequests: an array of up to 5 objects {title: string, description: string, count: number (estimated requests)}
-Respond ONLY with valid JSON. No markdown, no explanation.`,
+          content: `You are a senior product intelligence analyst writing for a Product Manager audience. Analyze the customer feedback digest for "${productName}" and return a JSON object with exactly these six fields. Be concise, specific, and actionable — no filler text.
+
+{
+  "overallSentiment": {
+    "rating": one of "Very Positive" | "Positive" | "Mixed" | "Negative" | "Very Negative",
+    "headline": a 6-10 word headline capturing the dominant theme (e.g. "Strong UX praise overshadowed by checkout failures"),
+    "description": 1-2 sentences max summarizing the sentiment landscape
+  },
+  "recurringComplaints": array of up to 5 {
+    "title": short complaint title (5 words max),
+    "description": one clear sentence describing the complaint,
+    "count": estimated number of mentions,
+    "priority": "low" | "medium" | "high" | "critical"
+  },
+  "featureRequests": array of up to 5 {
+    "title": short feature name (5 words max),
+    "description": one sentence describing what users want,
+    "count": estimated number of requests
+  },
+  "criticalRisks": array of up to 4 {
+    "title": short risk title (5 words max),
+    "description": one sentence on why this is a business risk,
+    "severity": "medium" | "high" | "critical"
+  },
+  "positiveHighlights": array of up to 4 {
+    "title": short highlight title (5 words max),
+    "description": one sentence on what customers love,
+    "count": estimated mentions
+  },
+  "actionItems": array of up to 5 {
+    "action": a clear, specific action for the PM team (start with a verb),
+    "rationale": one sentence why this matters,
+    "urgency": "immediate" | "this-sprint" | "next-quarter"
+  }
+}
+
+Respond ONLY with valid JSON. No markdown, no code fences, no explanation.`,
         },
         {
           role: "user",
-          content: `Feedback digest (${rows.length} total items, showing ${Math.min(rows.length, 40)}):\n\n${feedbackDigest}`,
+          content: `Product: ${productName}\nTotal analyzed: ${total} (${positive} positive, ${negative} negative, ${neutral} neutral)\n\nFeedback digest (showing ${Math.min(rows.length, 50)} of ${rows.length}):\n\n${feedbackDigest}`,
         },
       ],
       response_format: { type: "json_object" },
@@ -214,9 +254,12 @@ Respond ONLY with valid JSON. No markdown, no explanation.`,
     }
 
     res.json({
-      executiveSummary: parsed.executiveSummary ?? "",
-      recurringIssues: Array.isArray(parsed.recurringIssues) ? parsed.recurringIssues.slice(0, 5) : [],
-      topFeatureRequests: Array.isArray(parsed.topFeatureRequests) ? parsed.topFeatureRequests.slice(0, 5) : [],
+      overallSentiment: parsed.overallSentiment ?? { rating: "Mixed", headline: "", description: "" },
+      recurringComplaints: Array.isArray(parsed.recurringComplaints) ? parsed.recurringComplaints.slice(0, 5) : [],
+      featureRequests: Array.isArray(parsed.featureRequests) ? parsed.featureRequests.slice(0, 5) : [],
+      criticalRisks: Array.isArray(parsed.criticalRisks) ? parsed.criticalRisks.slice(0, 4) : [],
+      positiveHighlights: Array.isArray(parsed.positiveHighlights) ? parsed.positiveHighlights.slice(0, 4) : [],
+      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.slice(0, 5) : [],
     });
   } catch (err: any) {
     req.log.error({ err }, "Failed to generate AI insights");
